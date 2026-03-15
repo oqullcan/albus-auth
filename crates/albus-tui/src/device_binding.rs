@@ -736,7 +736,9 @@ mod tests {
 
     #[test]
     fn composed_passphrase_changes_when_secret_is_present() {
-        let composed = compose_legacy_effective_passphrase("passphrase", &[0x11; 4]);
+        let secret =
+            super::random_bytes(4).expect("test fixture bytes should come from the OS RNG");
+        let composed = compose_legacy_effective_passphrase("passphrase", secret.as_slice());
         assert_ne!(composed.as_str(), "passphrase");
         assert!(composed.as_str().starts_with("passphrase"));
     }

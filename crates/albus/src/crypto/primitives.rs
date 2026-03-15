@@ -223,11 +223,22 @@ mod tests {
     use super::{derive_envelope_key, derive_key};
     use crate::{CryptoError, CryptoPolicy, EnvelopeHeader, EnvelopeMetadata};
 
+    fn test_bytes(len: usize) -> Vec<u8> {
+        crate::random_bytes(len).expect("test fixture bytes should come from the OS RNG")
+    }
+
+    fn test_salt_and_nonce(policy: &CryptoPolicy) -> (Vec<u8>, Vec<u8>) {
+        (
+            test_bytes(policy.kdf_params.salt_len),
+            test_bytes(policy.nonce_len),
+        )
+    }
+
     #[test]
     fn derive_key_is_deterministic() -> Result<(), Box<dyn std::error::Error>> {
         let policy = CryptoPolicy::default();
         let params = policy.kdf_params.clone();
-        let salt = vec![7_u8; params.salt_len];
+        let salt = test_bytes(params.salt_len);
 
         let left = derive_key("correct horse battery staple", &salt, &params, &policy)?;
         let right = derive_key("correct horse battery staple", &salt, &params, &policy)?;
@@ -241,7 +252,7 @@ mod tests {
     fn derive_key_rejects_empty_passphrase() {
         let policy = CryptoPolicy::default();
         let params = policy.kdf_params.clone();
-        let salt = vec![7_u8; params.salt_len];
+        let salt = test_bytes(params.salt_len);
 
         assert!(matches!(
             derive_key("   ", &salt, &params, &policy),
@@ -252,8 +263,7 @@ mod tests {
     #[test]
     fn envelope_key_separation_differs_between_vault_and_backup() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
+        let (salt, nonce) = test_salt_and_nonce(&policy);
         let metadata = EnvelopeMetadata {
             vault_id: "vault-1".to_owned(),
             revision: 1,
@@ -280,8 +290,8 @@ mod tests {
     #[test]
     fn envelope_key_derivation_uses_supplemental_secret() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let supplemental_secret = test_bytes(policy.key_len);
         let header = EnvelopeHeader::new_vault(
             1,
             1,
@@ -302,7 +312,7 @@ mod tests {
             "correct horse battery staple",
             &header,
             &policy,
-            Some(b"device-binding-secret"),
+            Some(supplemental_secret.as_slice()),
         )?;
 
         assert_ne!(without_secret.expose(), with_secret.expose());

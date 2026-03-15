@@ -432,24 +432,31 @@ mod tests {
     };
     use crate::{CryptoError, CryptoPolicy, KeySchedule};
 
+    fn test_bytes(len: usize) -> Vec<u8> {
+        crate::random_bytes(len).expect("test fixture bytes should come from the OS RNG")
+    }
+
+    fn test_salt_and_nonce(policy: &CryptoPolicy) -> (Vec<u8>, Vec<u8>) {
+        (
+            test_bytes(policy.kdf_params.salt_len),
+            test_bytes(policy.nonce_len),
+        )
+    }
+
+    fn test_metadata() -> EnvelopeMetadata {
+        EnvelopeMetadata {
+            vault_id: "vault-1".to_owned(),
+            revision: 7,
+            created_at: None,
+            updated_at: None,
+        }
+    }
+
     #[test]
     fn new_vault_header_uses_xchacha20poly1305_and_24_byte_nonce() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?;
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?;
 
         assert_eq!(header.kind, ContainerKind::Vault);
         assert_eq!(header.cipher.algorithm, "xchacha20poly1305");
@@ -464,21 +471,8 @@ mod tests {
     #[test]
     fn new_backup_header_uses_backup_kind() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_backup(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?;
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_backup(1, 1, test_metadata(), &salt, &nonce, &policy)?;
 
         assert_eq!(header.kind, ContainerKind::Backup);
         assert_eq!(header.cipher.algorithm, "xchacha20poly1305");
@@ -488,21 +482,9 @@ mod tests {
     #[test]
     fn new_vault_header_rejects_legacy_12_byte_nonce() {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; 12];
-        let error = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        );
+        let salt = test_bytes(policy.kdf_params.salt_len);
+        let nonce = test_bytes(12);
+        let error = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy);
 
         assert!(matches!(
             error,
@@ -516,21 +498,8 @@ mod tests {
     #[test]
     fn validate_crypto_rejects_excessive_argon2_memory_cost() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let mut header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?;
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let mut header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?;
         header.kdf.memory_kib = policy.kdf_limits.memory_kib + 1;
 
         assert!(matches!(
@@ -572,25 +541,12 @@ mod tests {
     #[test]
     fn local_binding_header_round_trips_through_json() -> Result<(), Box<dyn std::error::Error>> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?
-        .with_local_binding(LocalBindingHeader {
-            provider: LOCAL_BINDING_PROVIDER_WINDOWS_DPAPI.to_owned(),
-            scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
-        });
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?
+            .with_local_binding(LocalBindingHeader {
+                provider: LOCAL_BINDING_PROVIDER_WINDOWS_DPAPI.to_owned(),
+                scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
+            });
 
         let encoded = serde_json::to_vec(&header)?;
         let decoded: EnvelopeHeader = serde_json::from_slice(&encoded)?;
@@ -602,25 +558,12 @@ mod tests {
     #[test]
     fn validate_crypto_rejects_unknown_local_binding_provider() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?
-        .with_local_binding(LocalBindingHeader {
-            provider: "unknown-provider".to_owned(),
-            scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
-        });
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?
+            .with_local_binding(LocalBindingHeader {
+                provider: "unknown-provider".to_owned(),
+                scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
+            });
 
         assert!(matches!(
             header.validate_crypto(&policy),
@@ -633,25 +576,12 @@ mod tests {
     #[test]
     fn validate_crypto_accepts_macos_keychain_local_binding() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?
-        .with_local_binding(LocalBindingHeader {
-            provider: LOCAL_BINDING_PROVIDER_MACOS_KEYCHAIN.to_owned(),
-            scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
-        });
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?
+            .with_local_binding(LocalBindingHeader {
+                provider: LOCAL_BINDING_PROVIDER_MACOS_KEYCHAIN.to_owned(),
+                scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
+            });
 
         header.validate_crypto(&policy)?;
         Ok(())
@@ -660,21 +590,8 @@ mod tests {
     #[test]
     fn missing_key_schedule_marker_is_treated_as_legacy() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let mut header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?;
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let mut header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?;
         header.kdf.key_schedule = None;
 
         assert_eq!(header.key_schedule()?, KeySchedule::LegacyDirect);
@@ -685,25 +602,12 @@ mod tests {
     #[test]
     fn validate_crypto_accepts_linux_secret_service_local_binding() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_vault(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?
-        .with_local_binding(LocalBindingHeader {
-            provider: LOCAL_BINDING_PROVIDER_LINUX_SECRET_SERVICE.to_owned(),
-            scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
-        });
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_vault(1, 1, test_metadata(), &salt, &nonce, &policy)?
+            .with_local_binding(LocalBindingHeader {
+                provider: LOCAL_BINDING_PROVIDER_LINUX_SECRET_SERVICE.to_owned(),
+                scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
+            });
 
         header.validate_crypto(&policy)?;
         Ok(())
@@ -712,25 +616,12 @@ mod tests {
     #[test]
     fn validate_crypto_rejects_local_binding_on_backup_headers() -> Result<(), CryptoError> {
         let policy = CryptoPolicy::default();
-        let salt = vec![0x11; policy.kdf_params.salt_len];
-        let nonce = vec![0x22; policy.nonce_len];
-        let header = EnvelopeHeader::new_backup(
-            1,
-            1,
-            EnvelopeMetadata {
-                vault_id: "vault-1".to_owned(),
-                revision: 7,
-                created_at: None,
-                updated_at: None,
-            },
-            &salt,
-            &nonce,
-            &policy,
-        )?
-        .with_local_binding(LocalBindingHeader {
-            provider: LOCAL_BINDING_PROVIDER_WINDOWS_DPAPI.to_owned(),
-            scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
-        });
+        let (salt, nonce) = test_salt_and_nonce(&policy);
+        let header = EnvelopeHeader::new_backup(1, 1, test_metadata(), &salt, &nonce, &policy)?
+            .with_local_binding(LocalBindingHeader {
+                provider: LOCAL_BINDING_PROVIDER_WINDOWS_DPAPI.to_owned(),
+                scope: LOCAL_BINDING_SCOPE_CURRENT_USER.to_owned(),
+            });
 
         assert!(matches!(
             header.validate_crypto(&policy),
