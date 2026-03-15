@@ -55,6 +55,21 @@ pub(crate) struct PreparedPassphrase {
     created_secret: bool,
 }
 
+/// Wrapper for supplemental secret material to avoid accidental logging or printing.
+///
+/// This type deliberately does not implement `Debug` or `Display`, so attempts to log
+/// instances of it will fail to compile. Callers that need the underlying bytes for
+/// cryptographic purposes can use [`SupplementalSecret::as_slice`].
+pub(crate) struct SupplementalSecret<'a>(&'a [u8]);
+
+impl<'a> SupplementalSecret<'a> {
+    /// Returns the underlying secret bytes.
+    #[must_use]
+    pub(crate) fn as_slice(&self) -> &'a [u8] {
+        self.0
+    }
+}
+
 impl PreparedPassphrase {
     /// Returns the derived passphrase bytes as a string slice.
     #[must_use]
@@ -63,9 +78,14 @@ impl PreparedPassphrase {
     }
 
     /// Returns optional supplemental secret material for Argon2 peppering.
+    ///
+    /// The returned wrapper type prevents accidental logging of the secret bytes.
     #[must_use]
-    pub(crate) fn supplemental_secret(&self) -> Option<&[u8]> {
-        self.supplemental_secret.as_deref().map(Vec::as_slice)
+    pub(crate) fn supplemental_secret(&self) -> Option<SupplementalSecret<'_>> {
+        self.supplemental_secret
+            .as_deref()
+            .map(Vec::as_slice)
+            .map(SupplementalSecret)
     }
 
     /// Returns whether this operation created a new local secret file.
