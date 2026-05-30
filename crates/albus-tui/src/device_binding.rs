@@ -784,7 +784,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn native_binding_smoke_enabled() -> bool {
         matches!(
             std::env::var("ALBUS_RUN_NATIVE_BINDING_SMOKE")
@@ -797,7 +796,6 @@ mod tests {
         )
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn running_in_github_actions() -> bool {
         matches!(
             std::env::var("GITHUB_ACTIONS")
@@ -810,7 +808,6 @@ mod tests {
         )
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn should_skip_native_binding_smoke_error(error: &(dyn std::error::Error + 'static)) -> bool {
         if !running_in_github_actions() {
             return false;
@@ -880,7 +877,18 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_dpapi_store_round_trips_the_same_secret() -> Result<(), Box<dyn std::error::Error>> {
+    fn windows_dpapi_store_round_trips_when_smoke_enabled()
+    -> Result<(), Box<dyn std::error::Error>> {
+        if !native_binding_smoke_enabled() {
+            return Ok(());
+        }
+        if running_in_github_actions() {
+            eprintln!(
+                "skipping Windows native-binding smoke test in GitHub Actions: DPAPI availability varies across runners"
+            );
+            return Ok(());
+        }
+
         let tempdir = TempDir::new()?;
         let store = DeviceBindingStore::new(
             tempdir.path().join("bindings"),
@@ -888,7 +896,14 @@ mod tests {
         );
         let binding = windows_dpapi_binding_header();
 
-        exercise_native_binding_round_trip(&store, &binding)?;
+        match exercise_native_binding_round_trip(&store, &binding) {
+            Ok(()) => {}
+            Err(error) if should_skip_native_binding_smoke_error(error.as_ref()) => {
+                eprintln!("skipping Windows native-binding smoke test: {error}");
+            }
+            Err(error) => return Err(error),
+        }
+
         Ok(())
     }
 

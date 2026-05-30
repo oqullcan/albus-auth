@@ -8,3 +8,5 @@
 Thumbs.db
 .DS_Store
 .cargo/
+rust-toolchain.toml
+rust-toolchain

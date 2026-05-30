@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.94.0
         with:
-          components: clippy,rustfmt
+          components: clippy, rustfmt
       - name: Install Linux native-binding dependencies
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -59,6 +59,11 @@ jobs:
         env:
           ALBUS_RUN_NATIVE_BINDING_SMOKE: ${{ matrix.native_binding_smoke }}
         run: cargo test --workspace --locked
+      - name: Test (macOS Keychain smoke)
+        if: matrix.os == 'macos-latest'
+        env:
+          ALBUS_RUN_NATIVE_BINDING_SMOKE: ${{ matrix.native_binding_smoke }}
+        run: cargo test --workspace --locked
       - name: Docs
         if: matrix.os == 'ubuntu-latest'
         env:
@@ -74,6 +79,10 @@ jobs:
         run: cargo install cargo-audit --locked
       - name: Audit dependencies
         run: cargo audit
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked
+      - name: Check licenses and advisories
+        run: cargo deny check
 
   release-verify:
     if: startsWith(github.ref, 'refs/tags/v')
