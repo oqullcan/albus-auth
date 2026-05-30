@@ -868,7 +868,7 @@ mod tests {
             .into());
         }
 
-        if prepared.supplemental_secret() != loaded.supplemental_secret() {
+        if prepared.supplemental_secret().map(|s| s.as_slice()) != loaded.supplemental_secret().map(|s| s.as_slice()) {
             return Err(std::io::Error::other(
                 "native binding smoke test returned mismatched supplemental secrets",
             )
