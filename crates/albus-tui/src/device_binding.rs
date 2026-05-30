@@ -755,12 +755,13 @@ mod tests {
     }
 
     #[test]
-    fn composed_passphrase_changes_when_secret_is_present() {
-        let secret =
-            super::random_bytes(4).expect("test fixture bytes should come from the OS RNG");
+    fn composed_passphrase_changes_when_secret_is_present() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let secret = super::random_bytes(4)?;
         let composed = compose_legacy_effective_passphrase("passphrase", secret.as_slice());
         assert_ne!(composed.as_str(), "passphrase");
         assert!(composed.as_str().starts_with("passphrase"));
+        Ok(())
     }
 
     #[test]
@@ -865,7 +866,9 @@ mod tests {
             .into());
         }
 
-        if prepared.supplemental_secret().map(|s| s.as_slice()) != loaded.supplemental_secret().map(|s| s.as_slice()) {
+        if prepared.supplemental_secret().map(|s| s.as_slice())
+            != loaded.supplemental_secret().map(|s| s.as_slice())
+        {
             return Err(std::io::Error::other(
                 "native binding smoke test returned mismatched supplemental secrets",
             )
@@ -877,8 +880,8 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_dpapi_store_round_trips_when_smoke_enabled()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn windows_dpapi_store_round_trips_when_smoke_enabled() -> Result<(), Box<dyn std::error::Error>>
+    {
         if !native_binding_smoke_enabled() {
             return Ok(());
         }

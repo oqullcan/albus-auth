@@ -17,8 +17,7 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 
 use crate::{
-    AppError, Clock, RememberedVaultPath,
-    device_binding::DeviceBindingStore,
+    AppError, Clock, RememberedVaultPath, device_binding::DeviceBindingStore,
     trust_anchor::VaultTrustAnchor,
 };
 
@@ -494,7 +493,9 @@ impl<C: Clock> AppController<C> {
             .create_new_with_secret(
                 &path,
                 prepared_passphrase.as_str(),
-                prepared_passphrase.supplemental_secret().map(|s| s.as_slice()),
+                prepared_passphrase
+                    .supplemental_secret()
+                    .map(|s| s.as_slice()),
                 &vault,
             );
 
@@ -589,7 +590,9 @@ impl<C: Clock> AppController<C> {
         let unlock_result = self.repository.unlock_with_secret(
             &vault_path,
             prepared_passphrase.as_str(),
-            prepared_passphrase.supplemental_secret().map(|s| s.as_slice()),
+            prepared_passphrase
+                .supplemental_secret()
+                .map(|s| s.as_slice()),
         );
 
         match unlock_result {
@@ -1010,7 +1013,9 @@ impl<C: Clock> AppController<C> {
             backup_passphrase,
             target_vault_path,
             target_vault_passphrase: prepared_passphrase.as_str(),
-            target_vault_supplemental_secret: prepared_passphrase.supplemental_secret().map(|s| s.as_slice()),
+            target_vault_supplemental_secret: prepared_passphrase
+                .supplemental_secret()
+                .map(|s| s.as_slice()),
             target_local_binding: target_local_binding.clone(),
             mode,
         };
@@ -1136,7 +1141,9 @@ impl<C: Clock> AppController<C> {
         let verification_result = self.repository.unlock_with_secret(
             &persist_plan.vault_path,
             current_passphrase.as_str(),
-            current_passphrase.supplemental_secret().map(|s| s.as_slice()),
+            current_passphrase
+                .supplemental_secret()
+                .map(|s| s.as_slice()),
         );
         if let Err(error) = verification_result {
             return self.fail(error.into());
@@ -1312,7 +1319,9 @@ impl<C: Clock> AppController<C> {
         let verification_result = self.repository.unlock_with_secret(
             &save_plan.vault_path,
             prepared_passphrase.as_str(),
-            prepared_passphrase.supplemental_secret().map(|s| s.as_slice()),
+            prepared_passphrase
+                .supplemental_secret()
+                .map(|s| s.as_slice()),
         );
         if let Err(error) = verification_result {
             return self.fail(error.into());
@@ -1325,7 +1334,9 @@ impl<C: Clock> AppController<C> {
             .save_with_secret(
                 &save_plan.vault_path,
                 prepared_passphrase.as_str(),
-                prepared_passphrase.supplemental_secret().map(|s| s.as_slice()),
+                prepared_passphrase
+                    .supplemental_secret()
+                    .map(|s| s.as_slice()),
                 &save_plan.vault,
             );
 
